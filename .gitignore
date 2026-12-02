@@ -1,0 +1,16 @@
+# Python Virtual Environment
+venv/
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# Large Datasets
+data/*.csv
+data/*.parquet
+
+# Generated Search Index
+index/
+
+# Environment Variables
+.env
