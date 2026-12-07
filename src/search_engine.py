@@ -1,6 +1,13 @@
 import pandas as pd
 from pathlib import Path
 import re
+from nltk.stem import PorterStemmer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
+
+# Initialize stemmer
+stemmer = PorterStemmer()
+stop_words = ENGLISH_STOP_WORDS
+
 
 # Locate project's root directory
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -26,6 +33,37 @@ def extract_ingredients(ingredient_string):
 
     return ingredients
 
+# Preprocess text for TF-IDF index 
+def preprocess_text(text):
+
+    # Convert text to lowercase
+    text = text.lower()
+
+    # Tokenize text and remove punctuation
+    tokens = re.findall(r"[a-z]+", text)
+
+    # Remove stopwords
+    tokens = [
+        word for word in tokens
+        if word not in stop_words
+    ]
+
+    # Apply stemming 
+    tokens = [
+        stemmer.stem(word)
+        for word in tokens
+    ]
+
+    # Convert tokens back into a single string 
+    return " ".join(tokens)
+
+# Test preprocessing
+sample_text = "Chicken, tomatoes, onions, and roasted vegetable"
+
+print("\nOriginal text:", sample_text)
+
+print("\nPreprocessed text:", preprocess_text(sample_text))
+
 # Create a new column containing extracted ingredient lists
 # Thanks to pandas library, we can apply a function to an entire column of a DataFrame using the .apply() method.
 recipes["IngredientList"] = recipes["RecipeIngredientParts"].apply(
@@ -37,6 +75,61 @@ recipes["SearchText"] = (
     recipes["Name"].fillna("") + " " +  # fillna puts empty space in place of empty values
     recipes["IngredientList"].apply(" ".join) # convert list of strings into a single string
 )
+
+# Preprocess all searchable docs
+recipes["ProcessedText"] = recipes["SearchText"].apply(
+    preprocess_text
+)
+
+# Initialize TF-IDF vectorizer
+vectorizer = TfidfVectorizer()
+
+# Generate TF-IDF document-term matrix
+tfidf_matrix = vectorizer.fit_transform(
+    recipes["ProcessedText"]
+)
+
+print("\nTF-IDF matrix shape:")
+print(tfidf_matrix.shape)  # Display shape of the TF-IDF matrix
+
+print("\nVocabulary size:")
+print(len(vectorizer.vocabulary_))  # Display size of the vocabulary
+
+print("\nMatrix data type:")
+print(type(tfidf_matrix)) # Display data type of the TF-IDF matrix
+
+print("\nNumber of non-zero values:")
+print(tfidf_matrix.nnz)  # Display number of non-zero values in the TF-IDF matrix
+
+# Retrieve vocab terms
+feature_names = vectorizer.get_feature_names_out()
+
+print("\nFirst 30 vocabulary terms:")
+print(feature_names[:30])
+
+# Print first recipe's TF-IDF vector
+first_recipe_vector = tfidf_matrix[0]
+
+print("\nRecipe:")
+print(recipes["Name"].iloc[0])
+
+print("\nTerm weights:")
+
+for index, weight in zip(
+    first_recipe_vector.indices,
+    first_recipe_vector.data
+):
+    print(feature_names[index], round(weight, 4))
+
+# Testing the above
+
+print("\nOriginal and preprocessed docs:")
+
+for i in range(5):
+
+    print("\nOriginal:", recipes["SearchText"].iloc[i])
+
+    print("Preprocessed:", recipes["ProcessedText"].iloc[i])
 
 # Inspect dataset
 
