@@ -59,13 +59,6 @@ def preprocess_text(text):
     # Convert tokens back into a single string 
     return " ".join(tokens)
 
-# Test preprocessing
-sample_text = "Chicken, tomatoes, onions, and roasted vegetable"
-
-print("\nOriginal text:", sample_text)
-
-print("\nPreprocessed text:", preprocess_text(sample_text))
-
 # Create a new column containing extracted ingredient lists
 # Thanks to pandas library, we can apply a function to an entire column of a DataFrame using the .apply() method.
 recipes["IngredientList"] = recipes["RecipeIngredientParts"].apply(
@@ -123,120 +116,51 @@ for index, weight in zip(
 ):
     print(feature_names[index], round(weight, 4))
 
-# Testing the above
+# applicable search function 
+def search_recipes(query, top_k=5): # changing top_k dictates how many results are displayed
 
-print("\nOriginal and preprocessed docs:")
+    # Preprocess user query
+    preprocessed_query = preprocess_text(query)
 
-for i in range(5):
+    # Convert preprocessed query into TF-IDF vector
+    query_vector = vectorizer.transform([preprocessed_query])
 
-    print("\nOriginal:", recipes["SearchText"].iloc[i])
+    # Calculate cosine similarity between query vector and every recipe vector
+    similarity_scores = cosine_similarity(
+        query_vector,
+        tfidf_matrix
+    ).flatten() # Flatten the resulting array to a 1D array
 
-    print("Preprocessed:", recipes["ProcessedText"].iloc[i])
+    # Sort recipe indices by decending similarity
+    ranked_indices = np.argsort(similarity_scores)[::-1]  # Sort indices in descending order
 
-# Inspect dataset
+    # Remove recipes with no matching terms (similarity score of 0)
+    ranked_indices = [
+        index for index in ranked_indices
+        if similarity_scores[index] > 0
+    ]
+    # Select the top 10 matching recipes
+    top_indices = ranked_indices[:top_k]
 
-#Display basic info
-print("Dataset shape:", recipes.shape)
+    # Get all matching recipes
+    results = recipes.iloc[top_indices].copy()
 
-#Display all column names 
-print("\nColumn names:")
+    # Add similarity scores column to the results 
+    results["SimilarityScore"] = similarity_scores[top_indices]
 
-for column in recipes.columns:
-    print(column)
+    return results
 
-# Inspect columns relevant to search engine functionality
+while True:
 
-# We're accessing the dataframe here. Accessing columns with recipes["name"] or multiple frames using a list
-# ex. recipes[["name", recipeingerdientparts"]]
-print("\nSample recipe data:")
+    query = input("\nEnter a search query (or 'exit'): ")
 
-print(recipes[[
-    "Name",
-    "RecipeIngredientParts",
-    "Keywords",
-    "RecipeCategory"
-]].head(5).to_string(index=False))  # Display first 5 rows of relevant columns
+    if query.lower().strip() == "exit":
+        break
 
-# Check for missing values in important columns
-print("\nMissing values:")
+    results = search_recipes(query)
 
-print(recipes[[
-    "Name",
-    "RecipeIngredientParts",
-    "Keywords",
-    "RecipeCategory"
-]].isnull().sum())  # Display count of missing values in each relevant column
+    if results.empty:
+        print("No matching recipes found.")
 
-# Placeholder user search bar 
-query = input("\nEnter search query:")
-
-preprocessed_query = preprocess_text(query)
-
-print("\nOriginal query:", query)
-print("\nProcessed query:", preprocessed_query)
-
-# Convert preprocessed query into TF-IDF vector
-query_vector = vectorizer.transform([preprocessed_query])
-
-print("/nQuery vector shape:")
-print(query_vector.shape)  # Display shape of the query vector
-
-print("\nNumber of non-zero query weights:")
-print(query_vector.nnz)  # Display number of non-zero weights in the query vector
-
-print("\nQuery vector data type:")
-
-for index, weight in zip(
-    query_vector.indices,
-    query_vector.data
-):
-    print(feature_names[index], round(weight, 4))  # Display each term and its weight in the query vector
-
-# Calculate similarity between query vector and every recipe vector
-similarity_scores = cosine_similarity(
-    query_vector,
-    tfidf_matrix
-).flatten() # Flatten the resulting array to a 1D array
-
-print("\nSimilarity scores shape:")
-print(similarity_scores.shape)  # Display shape of the similarity scores array
-
-print("\nFirst 10 similarity scores:")
-print(similarity_scores[:10])  # Display the first 10 similarity scores
-
-print("\nHighest similarity score:")
-print(similarity_scores.max())  # Display the highest similarity score
-
-print("\nNumber of matching recipes:")
-print(np.count_nonzero(similarity_scores > 0))  # Display the number of non-zero similarity scores
-
-# Sort recipe indices by decending similarity
-ranked_indices = np.argsort(similarity_scores)[::-1]  # Sort indices in descending order
-
-# Remove recipes with no matching terms (similarity score of 0)
-ranked_indices = [
-    index for index in ranked_indices
-    if similarity_scores[index] > 0
-]
-
-# Select the top 10 matching recipes
-top_k = 10
-top_indices = ranked_indices[:top_k]
-
-# Display the top matching recipes
-print("\nTop matching recipes:")
-
-if len(top_indices) == 0:
-    print("No matching recipes found.")
-
-else:
-    for rank, index in enumerate(top_indices, start=1):
-
-        recipe = recipes.iloc[index]
-        score = similarity_scores[index]
-
-        print(f"\nRank {rank}")
-        print(f"Recipe: {recipe['Name']}")
-        print(f"Ingredients: {','.join(recipe['IngredientList'])}")
-        print(f"Similarity Score: {score:.4f}")
-
+    else:
+        print(results[["Name", "SimilarityScore"]])
