@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 from nltk.stem import PorterStemmer
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
 
 # Initialize stemmer
 stemmer = PorterStemmer()
@@ -164,4 +166,77 @@ print(recipes[[
     "Keywords",
     "RecipeCategory"
 ]].isnull().sum())  # Display count of missing values in each relevant column
+
+# Placeholder user search bar 
+query = input("\nEnter search query:")
+
+preprocessed_query = preprocess_text(query)
+
+print("\nOriginal query:", query)
+print("\nProcessed query:", preprocessed_query)
+
+# Convert preprocessed query into TF-IDF vector
+query_vector = vectorizer.transform([preprocessed_query])
+
+print("/nQuery vector shape:")
+print(query_vector.shape)  # Display shape of the query vector
+
+print("\nNumber of non-zero query weights:")
+print(query_vector.nnz)  # Display number of non-zero weights in the query vector
+
+print("\nQuery vector data type:")
+
+for index, weight in zip(
+    query_vector.indices,
+    query_vector.data
+):
+    print(feature_names[index], round(weight, 4))  # Display each term and its weight in the query vector
+
+# Calculate similarity between query vector and every recipe vector
+similarity_scores = cosine_similarity(
+    query_vector,
+    tfidf_matrix
+).flatten() # Flatten the resulting array to a 1D array
+
+print("\nSimilarity scores shape:")
+print(similarity_scores.shape)  # Display shape of the similarity scores array
+
+print("\nFirst 10 similarity scores:")
+print(similarity_scores[:10])  # Display the first 10 similarity scores
+
+print("\nHighest similarity score:")
+print(similarity_scores.max())  # Display the highest similarity score
+
+print("\nNumber of matching recipes:")
+print(np.count_nonzero(similarity_scores > 0))  # Display the number of non-zero similarity scores
+
+# Sort recipe indices by decending similarity
+ranked_indices = np.argsort(similarity_scores)[::-1]  # Sort indices in descending order
+
+# Remove recipes with no matching terms (similarity score of 0)
+ranked_indices = [
+    index for index in ranked_indices
+    if similarity_scores[index] > 0
+]
+
+# Select the top 10 matching recipes
+top_k = 10
+top_indices = ranked_indices[:top_k]
+
+# Display the top matching recipes
+print("\nTop matching recipes:")
+
+if len(top_indices) == 0:
+    print("No matching recipes found.")
+
+else:
+    for rank, index in enumerate(top_indices, start=1):
+
+        recipe = recipes.iloc[index]
+        score = similarity_scores[index]
+
+        print(f"\nRank {rank}")
+        print(f"Recipe: {recipe['Name']}")
+        print(f"Ingredients: {','.join(recipe['IngredientList'])}")
+        print(f"Similarity Score: {score:.4f}")
 
