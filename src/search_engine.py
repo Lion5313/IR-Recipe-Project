@@ -97,7 +97,12 @@ def initialize_search_engine(nrows=5000):
 
 # applicable search function 
 def search_recipes(
-        query, recipes, vectorizer, tfidf_matrix, top_k=10
+        query, 
+        recipes, 
+        vectorizer, 
+        tfidf_matrix,
+        top_k=10,
+        allowed_indices=None # optional parameter for filtering
     ): # changing top_k dictates how many results are displayed
 
     # Preprocess user query
@@ -120,6 +125,17 @@ def search_recipes(
         index for index in ranked_indices
         if similarity_scores[index] > 0
     ]
+
+    # Restrict results to recipes that satisfy filters
+    if allowed_indices is not None:
+
+        allowed_indices = set(allowed_indices)
+
+        ranked_indices = [
+            index for index in ranked_indices
+            if index in allowed_indices
+        ]
+
     # Select the top 10 matching recipes
     top_indices = ranked_indices[:top_k]
 
