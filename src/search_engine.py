@@ -8,6 +8,8 @@ import numpy as np
 
 # Initialize stemmer
 stemmer = PorterStemmer()
+
+# Load stop words
 stop_words = ENGLISH_STOP_WORDS
 
 
@@ -20,7 +22,6 @@ DATA_PATH = BASE_DIR / "data" / "recipes.csv"
 # Load CSV into DataFrame
 # Dataframe is basically a spreadsheet-like data structure in Python, provided by the 
 # pandas library. It has rows and columns that lets us access and manipulate data.
-recipes = pd.read_csv(DATA_PATH, nrows=5000)  # Load first 1000 rows for testing purposes
 
 # Convert ingredient strings into python lists
 # Extract individual ingredients from an R-style string
@@ -59,65 +60,45 @@ def preprocess_text(text):
     # Convert tokens back into a single string 
     return " ".join(tokens)
 
+
 # Create a new column containing extracted ingredient lists
 # Thanks to pandas library, we can apply a function to an entire column of a DataFrame using the .apply() method.
-recipes["IngredientList"] = recipes["RecipeIngredientParts"].apply(
-    extract_ingredients
-)
 
-# Combine recipe names and ingredients into searchable documents
-recipes["SearchText"] = (
-    recipes["Name"].fillna("") + " " +  # fillna puts empty space in place of empty values
-    recipes["IngredientList"].apply(" ".join) # convert list of strings into a single string
-)
+def initialize_search_engine(nrows=5000):
 
-# Preprocess all searchable docs
-recipes["ProcessedText"] = recipes["SearchText"].apply(
-    preprocess_text
-)
+    # Load recipe dataset
+    recipes = pd.read_csv(DATA_PATH, nrows=nrows)
 
-# Initialize TF-IDF vectorizer
-vectorizer = TfidfVectorizer()
+    # Extract ingredients
+    recipes["IngredientList"] = recipes[
+        "RecipeIngredientParts"
+    ].apply(extract_ingredients)
 
-# Generate TF-IDF document-term matrix
-tfidf_matrix = vectorizer.fit_transform(
-    recipes["ProcessedText"]
-)
+    # Construct searchable documents
+    recipes["SearchText"] = (
+        recipes["Name"].fillna("") + " " + 
+        recipes["IngredientList"].apply(" ".join)
+    )
 
-print("\nTF-IDF matrix shape:")
-print(tfidf_matrix.shape)  # Display shape of the TF-IDF matrix
+    # Preprocess searchable docs
+    recipes["ProcessedText"] = recipes[
+        "SearchText"
+    ].apply(preprocess_text)
 
-print("\nVocabulary size:")
-print(len(vectorizer.vocabulary_))  # Display size of the vocabulary
+    # Initialize TF-IDF vectorizer
+    vectorizer = TfidfVectorizer()
 
-print("\nMatrix data type:")
-print(type(tfidf_matrix)) # Display data type of the TF-IDF matrix
+    # Build TF-IDF matrix
+    tfidf_matrix = vectorizer.fit_transform(
+        recipes["ProcessedText"]
+    )
 
-print("\nNumber of non-zero values:")
-print(tfidf_matrix.nnz)  # Display number of non-zero values in the TF-IDF matrix
-
-# Retrieve vocab terms
-feature_names = vectorizer.get_feature_names_out()
-
-print("\nFirst 30 vocabulary terms:")
-print(feature_names[:30])
-
-# Print first recipe's TF-IDF vector
-first_recipe_vector = tfidf_matrix[0]
-
-print("\nRecipe:")
-print(recipes["Name"].iloc[0])
-
-print("\nTerm weights:")
-
-for index, weight in zip(
-    first_recipe_vector.indices,
-    first_recipe_vector.data
-):
-    print(feature_names[index], round(weight, 4))
+    return recipes, vectorizer, tfidf_matrix
 
 # applicable search function 
-def search_recipes(query, top_k=5): # changing top_k dictates how many results are displayed
+def search_recipes(
+        query, recipes, vectorizer, tfidf_matrix, top_k=10
+    ): # changing top_k dictates how many results are displayed
 
     # Preprocess user query
     preprocessed_query = preprocess_text(query)
@@ -150,17 +131,38 @@ def search_recipes(query, top_k=5): # changing top_k dictates how many results a
 
     return results
 
-while True:
 
-    query = input("\nEnter a search query (or 'exit'): ")
+def main():
 
-    if query.lower().strip() == "exit":
-        break
+    print("Initializing search engine...")
 
-    results = search_recipes(query)
+    recipes, vectorizer, tfidf_matrix = (
+        initialize_search_engine()
+    )
 
-    if results.empty:
-        print("No matching recipes found.")
+    print("Search engine ready!")
+    print("Recipes indexed:", len(recipes))
 
-    else:
-        print(results[["Name", "SimilarityScore"]])
+    while True:
+
+        query = input("\nEnter a search query (or 'exit'): ")
+
+        if query.lower().strip() == "exit":
+            break
+
+        results = search_recipes(
+            query,
+            recipes,
+            vectorizer,
+            tfidf_matrix
+        )
+
+        if results.empty:
+            print("No matching recipes found.")
+
+        else:
+            print(results[["Name", "SimilarityScore"]])
+
+# main guard; helps with later implementation
+if __name__ == "__main__":
+    main()
