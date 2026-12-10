@@ -6,6 +6,8 @@ from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 
+import time
+
 # Initialize stemmer
 stemmer = PorterStemmer()
 
@@ -64,7 +66,7 @@ def preprocess_text(text):
 # Create a new column containing extracted ingredient lists
 # Thanks to pandas library, we can apply a function to an entire column of a DataFrame using the .apply() method.
 
-def initialize_search_engine(nrows=5000):
+def initialize_search_engine(nrows=100000):
 
     # Load recipe dataset
     recipes = pd.read_csv(DATA_PATH, nrows=nrows)
@@ -152,12 +154,40 @@ def main():
 
     print("Initializing search engine...")
 
+    start = time.perf_counter() # timing execution time
+
     recipes, vectorizer, tfidf_matrix = (
         initialize_search_engine()
     )
 
+    end = time.perf_counter()
+
+    print(f"Initialization time: {end - start:.4f} seconds")
+
+    matrix_memory = (
+        tfidf_matrix.data.nbytes + 
+        tfidf_matrix.indices.nbytes + 
+        tfidf_matrix.indptr.nbytes
+    )
+
+    print(f"TF-IDF Matrix Memorry: {matrix_memory/ (1024 ** 2):.2f} MB")
+
     print("Search engine ready!")
     print("Recipes indexed:", len(recipes))
+
+    print("\nIndex Statistics:")
+    print("Recipes indexed:", len(recipes))
+    print("Vocabulary size:", len(vectorizer.vocabulary_))
+    print("Matrix shape:", tfidf_matrix.shape)
+    print("Non-zero values:", tfidf_matrix.nnz)
+
+    # Estimate DataFrame memory
+    dataframe_memory = recipes.memory_usage(deep=True).sum()
+
+    print(
+        f"DataFrame memory: "
+        f"{dataframe_memory / (1024 ** 2):.2f} MB"
+    )
 
     while True:
 
@@ -166,6 +196,8 @@ def main():
         if query.lower().strip() == "exit":
             break
 
+        start = time.perf_counter()
+
         results = search_recipes(
             query,
             recipes,
@@ -173,6 +205,9 @@ def main():
             tfidf_matrix
         )
 
+        end = time.perf_counter()
+        print(f"Initialization time: {end - start:.4f} seconds")
+        
         if results.empty:
             print("No matching recipes found.")
 
